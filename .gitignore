@@ -1,0 +1,16 @@
+# Secrets & local env
+.env
+.env.*
+.vercel/
+
+# Build artifacts
+target/
+node_modules/
+dist/
+
+# Blender scratch & intermediate renders
+blender_assets/tmp/
+blender_assets/tmp_v3/
+assets/raw_v2/
+assets/rendered/
+assets/previews/

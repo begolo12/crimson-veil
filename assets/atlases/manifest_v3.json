@@ -1,0 +1,188 @@
+{
+  "project": "Crimson Veil 2.5D",
+  "source": "100% Blender 5.3 Procedural Stylized 3D + Ink Outline + AO Cavity",
+  "atlases": [
+    {
+      "file": "atlas_heroes.png",
+      "description": "10 Heroes (5 Races x 2 Jobs) Normal+Awakened x 4 frames",
+      "width": 384,
+      "height": 1920,
+      "qa": {
+        "w": 384,
+        "h": 1920,
+        "trans": 0.73,
+        "opaque": 0.233,
+        "std": 0.3245
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "atlas_portraits.png",
+      "description": "20 Hero Portraits (Normal + Awakened)",
+      "width": 640,
+      "height": 512,
+      "qa": {
+        "w": 640,
+        "h": 512,
+        "trans": 0.0,
+        "opaque": 1.0,
+        "std": 0.2511
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "atlas_enemies.png",
+      "description": "50 Unique Horde Monsters x 4 frames",
+      "width": 1600,
+      "height": 800,
+      "qa": {
+        "w": 1600,
+        "h": 800,
+        "trans": 0.836,
+        "opaque": 0.145,
+        "std": 0.2114
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "atlas_bosses.png",
+      "description": "15 Unique Stage Bosses x 4 frames",
+      "width": 1728,
+      "height": 720,
+      "qa": {
+        "w": 1728,
+        "h": 720,
+        "trans": 0.693,
+        "opaque": 0.245,
+        "std": 0.3906
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "atlas_vfx.png",
+      "description": "16 Skill & Weapon VFX Animations x 6 frames",
+      "width": 576,
+      "height": 1536,
+      "qa": {
+        "w": 576,
+        "h": 1536,
+        "trans": 0.82,
+        "opaque": 0.135,
+        "std": 0.3918
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "atlas_props.png",
+      "description": "15 Biome 3D Props & Shrines",
+      "width": 480,
+      "height": 288,
+      "qa": {
+        "w": 480,
+        "h": 288,
+        "trans": 0.806,
+        "opaque": 0.178,
+        "std": 0.2607
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "atlas_items.png",
+      "description": "12 Spinning 3D Currencies & Pickups x 6 frames",
+      "width": 288,
+      "height": 576,
+      "qa": {
+        "w": 288,
+        "h": 576,
+        "trans": 0.804,
+        "opaque": 0.171,
+        "std": 0.344
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "tile_0_crypt.png",
+      "description": "Seamless 3D Ground Tile: Ashen Crypt",
+      "width": 256,
+      "height": 256,
+      "qa": {
+        "w": 256,
+        "h": 256,
+        "trans": 0.0,
+        "opaque": 1.0,
+        "std": 0.1041
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "tile_1_bloodmoon.png",
+      "description": "Seamless 3D Ground Tile: Bloodmoon Courtyard",
+      "width": 256,
+      "height": 256,
+      "qa": {
+        "w": 256,
+        "h": 256,
+        "trans": 0.0,
+        "opaque": 1.0,
+        "std": 0.0994
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "tile_2_cathedral.png",
+      "description": "Seamless 3D Ground Tile: Blighted Cathedral",
+      "width": 256,
+      "height": 256,
+      "qa": {
+        "w": 256,
+        "h": 256,
+        "trans": 0.0,
+        "opaque": 1.0,
+        "std": 0.0695
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "tile_3_frostspire.png",
+      "description": "Seamless 3D Ground Tile: Frostspire Ruin",
+      "width": 256,
+      "height": 256,
+      "qa": {
+        "w": 256,
+        "h": 256,
+        "trans": 0.0,
+        "opaque": 1.0,
+        "std": 0.0834
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "tile_4_abyss.png",
+      "description": "Seamless 3D Ground Tile: Abyssal Sanctum",
+      "width": 256,
+      "height": 256,
+      "qa": {
+        "w": 256,
+        "h": 256,
+        "trans": 0.0,
+        "opaque": 1.0,
+        "std": 0.136
+      },
+      "technical_checks_passed": true
+    },
+    {
+      "file": "ui_title_diorama.png",
+      "description": "Title Screen 3D Diorama (5 Awakened Races)",
+      "width": 1280,
+      "height": 720,
+      "qa": {
+        "w": 1280,
+        "h": 720,
+        "trans": 0.0,
+        "opaque": 1.0,
+        "std": 0.341
+      },
+      "technical_checks_passed": true
+    }
+  ]
+}

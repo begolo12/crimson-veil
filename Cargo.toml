@@ -1,0 +1,24 @@
+[package]
+name = "crimson-veil"
+version = "1.0.0"
+edition = "2021"
+description = "Crimson Veil - 2.5D Dark Gothic Horde Survival Roguelite"
+
+[[bin]]
+name = "crimson-veil"
+path = "src/main.rs"
+
+[[bin]]
+name = "crimson-veil-setup"
+path = "src/installer_main.rs"
+
+[dependencies]
+macroquad = { version = "0.4", features = ["audio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

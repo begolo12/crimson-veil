@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crimson Veil 2.5D — Dark Gothic Horde Survival</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0810; color: #f3effa; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    #topbar {
+      height: 44px; background: linear-gradient(90deg, #120c18, #1c0f1b, #120c18);
+      border-bottom: 1px solid #6b1d2f; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px; gap: 10px; font-size: 13px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.06em; color: #f0c259; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; display: inline-block; }
+    .dot.ok { background: #34d399; box-shadow: 0 0 8px #34d399; }
+    .actions { display: flex; align-items: center; gap: 8px; }
+    button.btn {
+      background: #231425; color: #f5e9d3; border: 1px solid #7f1d32; border-radius: 5px;
+      padding: 6px 12px; cursor: pointer; font-size: 12px; font-weight: 600;
+    }
+    button.btn:hover { background: #3b182a; border-color: #eab308; }
+    button.btn.gold { background: #4a1420; border-color: #eab308; color: #fde68a; }
+    #stage { width: 100vw; height: calc(100vh - 44px); position: relative; }
+    #glcanvas { width: 100%; height: 100%; display: block; outline: none; background: #08060d; }
+    #loading {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: #0a0810; gap: 12px; z-index: 5;
+    }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none;
+      align-items: center; justify-content: center; z-index: 20;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: min(560px, 92vw); max-height: 82vh; overflow: auto;
+      background: #120d19; border: 2px solid #9f2238; border-radius: 8px; padding: 20px;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.75);
+    }
+    .modal h2 { color: #f0c259; margin-bottom: 12px; font-size: 20px; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .field input {
+      background: #1c1526; border: 1px solid #4c2b4f; color: #fff; padding: 9px 11px; border-radius: 5px; font-size: 14px;
+    }
+    .msg { font-size: 13px; margin: 8px 0; min-height: 18px; color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #2b1f33; text-align: left; }
+    th { color: #f0c259; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <div id="topbar">
+    <div class="brand">
+      <span id="db-dot" class="dot" title="Neon Postgres Singapore"></span>
+      <span>CRIMSON VEIL 2.5D</span>
+      <span id="cv-sync-status" style="font-weight:500;font-size:12px;color:#fbbf24;">Connecting Neon SG...</span>
+    </div>
+    <div class="actions">
+      <span style="color:#a79fb8;font-size:12px;">WASD Move • Shift Dash • Space Awaken</span>
+      <button class="btn gold" id="btn-account">Cloud Account</button>
+      <button class="btn" id="btn-lb">Leaderboard</button>
+      <button class="btn" id="btn-fs">Fullscreen</button>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="loading">
+      <div style="font-size:24px;font-weight:700;color:#f0c259;letter-spacing:0.1em;">CRIMSON VEIL 2.5D</div>
+      <div id="loading-sub" style="color:#b8b0c8;font-size:14px;">Loading WebAssembly 2.5D Engine & Blender 3D Atlases...</div>
+    </div>
+    <canvas id="glcanvas" tabindex="1"></canvas>
+  </div>
+
+  <!-- Cloud Account Modal -->
+  <div class="modal-bg" id="modal-account">
+    <div class="modal">
+      <h2>Cloud Save Account (Neon Postgres · Singapore)</h2>
+      <p style="font-size:13px;color:#b8b0c8;margin-bottom:14px;">
+        Sign in or register to sync your Gold, Soul Shards, Crimson Cores, Astral Essence, 19-Node Skill Tree, 10 Heroes & Awakening Tiers across devices.
+      </p>
+      <div id="acct-signed-in" style="display:none;margin-bottom:14px;">
+        <p style="margin-bottom:10px;">Signed in as <strong id="acct-name" style="color:#f0c259;"></strong></p>
+        <button class="btn" id="btn-logout">Sign Out</button>
+      </div>
+      <div id="acct-form">
+        <div class="field"><label>Username (3–24 chars)</label><input id="in-user" placeholder="e.g. DarkSlayer" /></div>
+        <div class="field"><label>Passcode (4–32 chars)</label><input id="in-pass" type="password" placeholder="••••••" /></div>
+        <div class="msg" id="acct-msg"></div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn gold" id="btn-login">Sign In</button>
+          <button class="btn" id="btn-register">Create Account</button>
+        </div>
+      </div>
+      <div style="margin-top:16px;text-align:right;"><button class="btn" onclick="closeModals()">Close</button></div>
+    </div>
+  </div>
+
+  <!-- Global Leaderboard Modal -->
+  <div class="modal-bg" id="modal-lb">
+    <div class="modal">
+      <h2>Global Leaderboard (Neon Postgres · Singapore)</h2>
+      <div class="tabs">
+        <button class="btn gold" id="tab-endless">Endless Survival</button>
+        <button class="btn" id="tab-campaign">Campaign Clears</button>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Player</th><th>Hero</th><th>Time</th><th>Kills</th><th>Lv</th></tr></thead>
+        <tbody id="lb-body"><tr><td colspan="6">Loading...</td></tr></tbody>
+      </table>
+      <div style="margin-top:16px;text-align:right;"><button class="btn" onclick="closeModals()">Close</button></div>
+    </div>
+  </div>
+
+  <script src="/mq_js_bundle.js"></script>
+  <script src="/cloud_bridge.js"></script>
+  <script>
+    const HERO_NAMES = ["Grul","Vorka","Nyx","Orin","Zyrak","Skix","Malakor","Vespera","Kaelith","Morthos"];
+    let lbMode = "endless";
+
+    function closeModals() {
+      document.getElementById("modal-account").classList.remove("open");
+      document.getElementById("modal-lb").classList.remove("open");
+      document.getElementById("glcanvas").focus();
+    }
+
+    function updateAccountUI() {
+      const user = localStorage.getItem(cvCloudBridge.USER_KEY);
+      const token = localStorage.getItem(cvCloudBridge.TOKEN_KEY);
+      document.getElementById("btn-account").textContent = user ? ("Account: " + user) : "Cloud Account";
+      document.getElementById("acct-signed-in").style.display = token ? "block" : "none";
+      document.getElementById("acct-form").style.display = token ? "none" : "block";
+      if (user) document.getElementById("acct-name").textContent = user;
+    }
+
+    async function doAuth(action) {
+      const username = document.getElementById("in-user").value.trim();
+      const passcode = document.getElementById("in-pass").value;
+      const msg = document.getElementById("acct-msg");
+      msg.textContent = "Connecting to Neon SG...";
+      try {
+        const res = await fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, username, passcode }),
+        });
+        const data = await res.json();
+        if (!res.ok) { msg.textContent = data.error || "Auth failed"; return; }
+        localStorage.setItem(cvCloudBridge.TOKEN_KEY, data.token);
+        localStorage.setItem(cvCloudBridge.USER_KEY, data.username);
+        if (data.profile) {
+          localStorage.setItem(cvCloudBridge.STORAGE_KEY, JSON.stringify(data.profile));
+          location.reload();
+          return;
+        }
+        updateAccountUI();
+        cvCloudBridge.setStatus("Cloud Synced · Neon SG", true);
+        closeModals();
+      } catch (e) {
+        msg.textContent = "Network error";
+      }
+    }
+
+    async function refreshLeaderboard() {
+      const tbody = document.getElementById("lb-body");
+      tbody.innerHTML = '<tr><td colspan="6">Loading from Neon SG...</td></tr>';
+      try {
+        const res = await fetch("/api/leaderboard?mode=" + lbMode + "&limit=20");
+        const data = await res.json();
+        if (!data.entries || data.entries.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="color:#a79fb8;">No runs recorded yet. Be the first!</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.entries.map((e, i) => {
+          const m = Math.floor(e.survived_sec / 60);
+          const s = Math.floor(e.survived_sec % 60);
+          const hero = (HERO_NAMES[e.hero_id] || "Hero") + (e.awakening_tier > 0 ? (" [AWK " + e.awakening_tier + "]") : "");
+          return `<tr><td>${i + 1}</td><td>${e.player_name}</td><td>${hero}</td><td>${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}</td><td>${e.kills}</td><td>${e.level}</td></tr>`;
+        }).join("");
+      } catch {
+        tbody.innerHTML = '<tr><td colspan="6">Failed to load leaderboard</td></tr>';
+      }
+    }
+    window.cvRefreshLeaderboard = refreshLeaderboard;
+
+    document.getElementById("btn-account").onclick = () => { updateAccountUI(); document.getElementById("modal-account").classList.add("open"); };
+    document.getElementById("btn-lb").onclick = () => { document.getElementById("modal-lb").classList.add("open"); refreshLeaderboard(); };
+    document.getElementById("btn-fs").onclick = () => { document.getElementById("glcanvas").requestFullscreen?.(); };
+    document.getElementById("btn-login").onclick = () => doAuth("login");
+    document.getElementById("btn-register").onclick = () => doAuth("register");
+    document.getElementById("btn-logout").onclick = () => {
+      localStorage.removeItem(cvCloudBridge.TOKEN_KEY);
+      localStorage.removeItem(cvCloudBridge.USER_KEY);
+      updateAccountUI();
+      cvCloudBridge.setStatus("Local Save", false);
+    };
+    document.getElementById("tab-endless").onclick = () => { lbMode = "endless"; document.getElementById("tab-endless").classList.add("gold"); document.getElementById("tab-campaign").classList.remove("gold"); refreshLeaderboard(); };
+    document.getElementById("tab-campaign").onclick = () => { lbMode = "campaign"; document.getElementById("tab-campaign").classList.add("gold"); document.getElementById("tab-endless").classList.remove("gold"); refreshLeaderboard(); };
+
+    async function boot() {
+      updateAccountUI();
+      try {
+        const h = await fetch("/api/health").then(r => r.json());
+        if (h.ok) {
+          document.getElementById("db-dot").classList.add("ok");
+          const hasTok = Boolean(localStorage.getItem(cvCloudBridge.TOKEN_KEY));
+          cvCloudBridge.setStatus(hasTok ? "Cloud Synced · Neon SG" : "Neon SG Online (Local Save)", true);
+        }
+      } catch {
+        cvCloudBridge.setStatus("Offline Mode", false);
+      }
+
+      const token = localStorage.getItem(cvCloudBridge.TOKEN_KEY);
+      if (token) {
+        try {
+          const pr = await fetch("/api/profile", { headers: { Authorization: "Bearer " + token } }).then(r => r.json());
+          if (pr.ok && pr.profile) {
+            localStorage.setItem(cvCloudBridge.STORAGE_KEY, JSON.stringify(pr.profile));
+            cvCloudBridge.refreshCachedBytes();
+          }
+        } catch {}
+      }
+
+      load("/crimson-veil.wasm");
+      setTimeout(() => { const l = document.getElementById("loading"); if (l) l.style.display = "none"; }, 900);
+    }
+    boot();
+  </script>
+</body>
+</html>
