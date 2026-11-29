@@ -4,6 +4,9 @@ import { neon } from "@neondatabase/serverless";
 let _sql = null;
 let _schemaReady = false;
 
+export const DUMMY_SALT = "00112233445566778899aabbccddeeff";
+export const DUMMY_HASH = crypto.scryptSync("dummy-timing-pad", DUMMY_SALT, 32).toString("hex");
+
 export function getSql() {
   if (!_sql) {
     const url = (process.env.DATABASE_URL || "").replace(/^\uFEFF/, "").trim();
@@ -54,11 +57,47 @@ export async function ensureSchema() {
     CREATE INDEX IF NOT EXISTS idx_lb_mode_score
     ON leaderboard_runs (mode, survived_sec DESC, kills DESC)
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      k TEXT PRIMARY KEY,
+      count INT NOT NULL,
+      reset_at TIMESTAMPTZ NOT NULL
+    )
+  `;
   _schemaReady = true;
 }
 
 function getSecret() {
-  return process.env.SESSION_SECRET || "crimson-veil-default-dev-secret-change-in-prod";
+  const s = (process.env.SESSION_SECRET || "").replace(/^\uFEFF/, "").trim();
+  if (s.length < 32) {
+    throw new Error("SESSION_SECRET must be configured (>= 32 chars)");
+  }
+  return s;
+}
+
+export function setNoStore(res) {
+  res.setHeader("Cache-Control", "no-store, max-age=0");
+}
+
+export function getClientIp(req) {
+  const xff = req.headers?.["x-forwarded-for"];
+  if (typeof xff === "string" && xff.length > 0) {
+    return xff.split(",")[0].trim().slice(0, 64);
+  }
+  return (req.socket?.remoteAddress || "unknown").slice(0, 64);
+}
+
+export async function checkRateLimit(key, maxHits, windowSec) {
+  const sql = getSql();
+  const rows = await sql`
+    INSERT INTO rate_limits (k, count, reset_at)
+    VALUES (${key}, 1, NOW() + (${windowSec} * INTERVAL '1 second'))
+    ON CONFLICT (k) DO UPDATE SET
+      count = CASE WHEN rate_limits.reset_at < NOW() THEN 1 ELSE rate_limits.count + 1 END,
+      reset_at = CASE WHEN rate_limits.reset_at < NOW() THEN NOW() + (${windowSec} * INTERVAL '1 second') ELSE rate_limits.reset_at END
+    RETURNING count
+  `;
+  return (rows[0]?.count || 1) <= maxHits;
 }
 
 export function hashPasscode(passcode, salt = crypto.randomBytes(16).toString("hex")) {
@@ -72,19 +111,32 @@ export function verifyPasscode(passcode, salt, expectedHash) {
 }
 
 export function signToken(payload) {
-  const data = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const full = { ...payload, iat: now, exp: now + 30 * 24 * 3600 };
+  const data = Buffer.from(JSON.stringify(full)).toString("base64url");
   const sig = crypto.createHmac("sha256", getSecret()).update(data).digest("base64url");
   return `${data}.${sig}`;
 }
 
 export function verifyToken(token) {
   if (!token || typeof token !== "string" || !token.includes(".")) return null;
-  const [data, sig] = token.split(".");
-  const expected = crypto.createHmac("sha256", getSecret()).update(data).digest("base64url");
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
+  let secret;
+  try {
+    secret = getSecret();
+  } catch {
+    return null;
+  }
+  const expected = crypto.createHmac("sha256", secret).update(data).digest("base64url");
   if (sig.length !== expected.length) return null;
   if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
-    return JSON.parse(Buffer.from(data, "base64url").toString("utf8"));
+    const parsed = JSON.parse(Buffer.from(data, "base64url").toString("utf8"));
+    const now = Math.floor(Date.now() / 1000);
+    if (!parsed.exp || now > parsed.exp) return null;
+    return parsed;
   } catch {
     return null;
   }

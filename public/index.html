@@ -93,7 +93,7 @@
           <button class="btn" id="btn-register">Create Account</button>
         </div>
       </div>
-      <div style="margin-top:16px;text-align:right;"><button class="btn" onclick="closeModals()">Close</button></div>
+      <div style="margin-top:16px;text-align:right;"><button class="btn btn-close-modal">Close</button></div>
     </div>
   </div>
 
@@ -109,7 +109,7 @@
         <thead><tr><th>#</th><th>Player</th><th>Hero</th><th>Time</th><th>Kills</th><th>Lv</th></tr></thead>
         <tbody id="lb-body"><tr><td colspan="6">Loading...</td></tr></tbody>
       </table>
-      <div style="margin-top:16px;text-align:right;"><button class="btn" onclick="closeModals()">Close</button></div>
+      <div style="margin-top:16px;text-align:right;"><button class="btn btn-close-modal">Close</button></div>
     </div>
   </div>
 
@@ -164,25 +164,59 @@
 
     async function refreshLeaderboard() {
       const tbody = document.getElementById("lb-body");
-      tbody.innerHTML = '<tr><td colspan="6">Loading from Neon SG...</td></tr>';
+      tbody.textContent = "";
+      const loadRow = document.createElement("tr");
+      const loadTd = document.createElement("td");
+      loadTd.colSpan = 6;
+      loadTd.textContent = "Loading from Neon SG...";
+      loadRow.appendChild(loadTd);
+      tbody.appendChild(loadRow);
       try {
-        const res = await fetch("/api/leaderboard?mode=" + lbMode + "&limit=20");
+        const res = await fetch("/api/leaderboard?mode=" + encodeURIComponent(lbMode) + "&limit=20");
         const data = await res.json();
+        tbody.textContent = "";
         if (!data.entries || data.entries.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" style="color:#a79fb8;">No runs recorded yet. Be the first!</td></tr>';
+          const r = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 6;
+          td.style.color = "#a79fb8";
+          td.textContent = "No runs recorded yet. Be the first!";
+          r.appendChild(td);
+          tbody.appendChild(r);
           return;
         }
-        tbody.innerHTML = data.entries.map((e, i) => {
+        data.entries.forEach((e, i) => {
           const m = Math.floor(e.survived_sec / 60);
           const s = Math.floor(e.survived_sec % 60);
           const hero = (HERO_NAMES[e.hero_id] || "Hero") + (e.awakening_tier > 0 ? (" [AWK " + e.awakening_tier + "]") : "");
-          return `<tr><td>${i + 1}</td><td>${e.player_name}</td><td>${hero}</td><td>${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}</td><td>${e.kills}</td><td>${e.level}</td></tr>`;
-        }).join("");
+          const tr = document.createElement("tr");
+          const vals = [
+            String(i + 1),
+            String(e.player_name || "Guest"),
+            hero,
+            String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0"),
+            String(e.kills),
+            String(e.level),
+          ];
+          for (const v of vals) {
+            const td = document.createElement("td");
+            td.textContent = v;
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        });
       } catch {
-        tbody.innerHTML = '<tr><td colspan="6">Failed to load leaderboard</td></tr>';
+        tbody.textContent = "";
+        const r = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 6;
+        td.textContent = "Failed to load leaderboard";
+        r.appendChild(td);
+        tbody.appendChild(r);
       }
     }
     window.cvRefreshLeaderboard = refreshLeaderboard;
+    document.querySelectorAll(".btn-close-modal").forEach(b => b.addEventListener("click", closeModals));
 
     document.getElementById("btn-account").onclick = () => { updateAccountUI(); document.getElementById("modal-account").classList.add("open"); };
     document.getElementById("btn-lb").onclick = () => { document.getElementById("modal-lb").classList.add("open"); refreshLeaderboard(); };

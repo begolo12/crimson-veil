@@ -8,7 +8,10 @@ target/
 node_modules/
 dist/
 
-# Blender scratch & intermediate renders
+# Python & Blender backups / caches
+__pycache__/
+*.pyc
+*.blend1
 blender_assets/tmp/
 blender_assets/tmp_v3/
 assets/raw_v2/

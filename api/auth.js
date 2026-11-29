@@ -1,11 +1,29 @@
-import { ensureSchema, getSql, hashPasscode, signToken, verifyPasscode } from "./_db.js";
+import {
+  checkRateLimit,
+  DUMMY_HASH,
+  DUMMY_SALT,
+  ensureSchema,
+  getClientIp,
+  getSql,
+  hashPasscode,
+  setNoStore,
+  signToken,
+  verifyPasscode,
+} from "./_db.js";
 
 export default async function handler(req, res) {
+  setNoStore(res);
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
   try {
     await ensureSchema();
+    const ip = getClientIp(req);
+    const allowed = await checkRateLimit(`auth:${ip}`, 20, 900);
+    if (!allowed) {
+      return res.status(429).json({ error: "Too many attempts. Please wait a few minutes." });
+    }
+
     const sql = getSql();
     const { action = "login", username = "", passcode = "" } = req.body || {};
     const uname = String(username).trim();
@@ -38,11 +56,12 @@ export default async function handler(req, res) {
       SELECT id, username, pass_hash, salt FROM players WHERE LOWER(username) = LOWER(${uname})
     `;
     if (rows.length === 0) {
-      return res.status(401).json({ error: "Account not found" });
+      verifyPasscode(pass, DUMMY_SALT, DUMMY_HASH);
+      return res.status(401).json({ error: "Invalid username or passcode" });
     }
     const p = rows[0];
     if (!verifyPasscode(pass, p.salt, p.pass_hash)) {
-      return res.status(401).json({ error: "Invalid passcode" });
+      return res.status(401).json({ error: "Invalid username or passcode" });
     }
     const profRows = await sql`SELECT profile_json FROM profiles WHERE player_id = ${p.id}`;
     const token = signToken({ id: p.id, username: p.username });
@@ -53,6 +72,7 @@ export default async function handler(req, res) {
       profile: profRows[0]?.profile_json || null,
     });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || "Auth error" });
+    console.error("Auth error:", err);
+    return res.status(500).json({ error: "Internal server error" });
   }
 }

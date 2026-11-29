@@ -91,7 +91,18 @@ impl Renderer25D {
             }
         }
 
-        // 2. Ground Telegraphs, Blood Shrine rings & Shadows (y = 1.5..4.0)
+        // 2. Real 3D Extruded Gothic Stone Pillars & Architectural Landmarks (genuine 3D parallax!)
+        for p in &run.props {
+            if p.used || p.kind != 0 || p.pos.distance_squared(run.cam_pos) > 1050.0 * 1050.0 { continue; }
+            let col_tint = Color::new(0.68, 0.66, 0.74, 1.0);
+            draw_cube(vec3(p.pos.x, 12.0, p.pos.y), vec3(62.0, 24.0, 62.0), Some(tile_tex), Color::new(0.45, 0.43, 0.50, 1.0));
+            draw_cube(vec3(p.pos.x, 78.0, p.pos.y), vec3(44.0, 118.0, 44.0), Some(tile_tex), col_tint);
+            draw_cube(vec3(p.pos.x, 144.0, p.pos.y), vec3(58.0, 18.0, 58.0), Some(tile_tex), Color::new(0.55, 0.52, 0.60, 1.0));
+        }
+
+        // 3. Ground Telegraphs, Blood Shrine rings & Warm Light Pools (y = 1.5..4.0)
+        draw_ground_ring(run.player_pos.x, run.player_pos.y, if run.is_awakened_active() { 72.0 } else { 42.0 }, 2.2,
+            if run.is_awakened_active() { Color::new(1.0, 0.65, 0.15, 0.55) } else { Color::new(0.55, 0.65, 0.95, 0.22) });
         for tz in &run.telegraphs {
             let p = 1.0 - (tz.timer / tz.max_time).clamp(0.0, 1.0);
             draw_ground_ring(tz.pos.x, tz.pos.y, tz.radius, 3.0, Color::new(tz.color.r, tz.color.g, tz.color.b, 0.25 + 0.35 * p));
@@ -99,8 +110,14 @@ impl Renderer25D {
         }
         for prop in &run.props {
             if prop.kind == 2 && !prop.used && prop.pos.distance_squared(run.cam_pos) < 950.0 * 950.0 {
-                draw_ground_ring(prop.pos.x, prop.pos.y, 110.0, 3.0, Color::new(1.0, 0.15, 0.22, 0.45));
+                draw_ground_ring(prop.pos.x, prop.pos.y, 110.0, 3.0, Color::new(1.0, 0.15, 0.22, 0.55));
             }
+        }
+
+        // 4. 3D Particles (footstep dust, sparks, embers)
+        for pt in &run.particles {
+            let a = (pt.life / pt.max_life).clamp(0.0, 1.0);
+            draw_sphere(pt.pos, pt.size * (0.4 + 0.6 * a), None, Color::new(pt.color.r, pt.color.g, pt.color.b, pt.color.a * a));
         }
 
         // 3. Collect all 2.5D upright billboards & sort back-to-front by Z (north -> south)
@@ -118,23 +135,37 @@ impl Renderer25D {
         let mut bills: Vec<Bill> = Vec::with_capacity(run.enemies.len() + run.props.len() + run.pickups.len() + run.vfx.len() + 8);
         let cull_r2 = 980.0 * 980.0;
 
-        // Player
+        // Dash / Awakening Afterimage Ghosts
+        for af in &run.afterimages {
+            let (au0, au1) = assets.hero_uv(run.hero_id, af.awakened, af.frame);
+            let alpha = (af.timer / af.max_time) * 0.48;
+            let sz = if af.awakened { 116.0 } else { 98.0 };
+            bills.push(Bill {
+                z_sort: af.pos.y - 1.0, pos: vec3(af.pos.x, af.y_height, af.pos.y),
+                w: sz, h: sz, tex_id: 0, uv0: au0, uv1: au1,
+                color: Color::new(0.45, 0.85, 1.0, alpha), flip_x: af.facing_left,
+            });
+        }
+
+        // Player (with elastic squash-and-stretch!)
         let (huv0, huv1) = assets.hero_uv(run.hero_id, run.is_awakened_active(), run.player_anim as usize);
-        let h_sz = if run.is_awakened_active() { 116.0 } else { 96.0 };
+        let h_sz = if run.is_awakened_active() { 118.0 } else { 100.0 };
+        let hw = h_sz * run.player_squash;
+        let hh = h_sz / run.player_squash.max(0.75);
         draw_ground_shadow(run.player_pos.x, run.player_pos.y, 30.0);
         bills.push(Bill {
             z_sort: run.player_pos.y,
             pos: vec3(run.player_pos.x, run.player_y, run.player_pos.y),
-            w: h_sz, h: h_sz, tex_id: 0, uv0: huv0, uv1: huv1,
+            w: hw, h: hh, tex_id: 0, uv0: huv0, uv1: huv1,
             color: if run.invuln_timer > 0.0 && ((run.elapsed * 20.0) as i32 % 2 == 0) { Color::new(1.0, 0.5, 0.5, 1.0) } else { WHITE },
             flip_x: run.player_facing_left,
         });
 
-        // Props & 3D Landmarks
+        // Interactive Props (non-pillar: Blood Shrines, Cursed Chests, Candelabras)
         for p in &run.props {
-            if p.used || p.pos.distance_squared(run.cam_pos) > cull_r2 { continue; }
+            if p.used || p.kind == 0 || p.pos.distance_squared(run.cam_pos) > cull_r2 { continue; }
             let (u0, u1) = assets.prop_uv(p.prop_idx);
-            let sz = if p.kind == 0 { 130.0 } else { 88.0 };
+            let sz = 92.0;
             draw_ground_shadow(p.pos.x, p.pos.y, sz * 0.32);
             bills.push(Bill { z_sort: p.pos.y, pos: vec3(p.pos.x, 0.0, p.pos.y), w: sz, h: sz, tex_id: 4, uv0: u0, uv1: u1, color: WHITE, flip_x: false });
         }
@@ -177,9 +208,9 @@ impl Renderer25D {
             bills.push(Bill { z_sort: pr.pos.y + 5.0, pos: vec3(pr.pos.x, pr.y_height, pr.pos.y), w: sz, h: sz, tex_id: 3, uv0: u0, uv1: u1, color: pr.color, flip_x: false });
         }
         for v in &run.vfx {
-            let fr = ((v.timer / v.duration) * 6.0).min(5.0) as usize;
+            let fr = ((v.timer / v.duration) * 8.0).min(7.0) as usize;
             let (u0, u1) = assets.vfx_uv(v.vfx_idx, fr);
-            let sz = 88.0 * v.scale;
+            let sz = 92.0 * v.scale;
             bills.push(Bill { z_sort: v.pos.y + 8.0, pos: vec3(v.pos.x, v.y_height, v.pos.y), w: sz, h: sz, tex_id: 3, uv0: u0, uv1: u1, color: WHITE, flip_x: false });
         }
 

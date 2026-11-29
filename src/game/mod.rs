@@ -111,6 +111,28 @@ pub struct ArenaProp {
 }
 
 #[derive(Debug, Clone)]
+pub struct Particle3D {
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub size: f32,
+    pub color: Color,
+    pub life: f32,
+    pub max_life: f32,
+    pub gravity: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Afterimage {
+    pub pos: Vec2,
+    pub y_height: f32,
+    pub frame: usize,
+    pub facing_left: bool,
+    pub awakened: bool,
+    pub timer: f32,
+    pub max_time: f32,
+}
+
+#[derive(Debug, Clone)]
 pub struct DamageNumber {
     pub pos: Vec2,
     pub y_height: f32,
@@ -192,6 +214,9 @@ pub struct RunState {
     pub pickups: Vec<PickupEntity>,
     pub props: Vec<ArenaProp>,
     pub dmg_nums: Vec<DamageNumber>,
+    pub particles: Vec<Particle3D>,
+    pub afterimages: Vec<Afterimage>,
+    pub player_squash: f32,
 
     // Spawning & Events
     pub spawn_timer: f32,
@@ -345,6 +370,9 @@ impl RunState {
             pickups: Vec::with_capacity(250),
             props,
             dmg_nums: Vec::with_capacity(80),
+            particles: Vec::with_capacity(400),
+            afterimages: Vec::with_capacity(24),
+            player_squash: 1.0,
             spawn_timer: 0.4, elite_timer: 35.0, next_boss_time: boss_time,
             boss_spawned_campaign: false, endless_boss_idx: realm * 3,
             swarm_event_timer: 55.0, blood_moon_timer: 0.0,
@@ -568,28 +596,54 @@ impl RunState {
             }
         }
 
-        // Player Movement + Dash
+        // Player Movement + Dash + Fluid Squash/Stretch & Afterimages
+        self.player_squash += (1.0 - self.player_squash) * (dt * 14.0).min(1.0);
         if want_dash && self.dash_cd <= 0.0 && move_input.length_squared() > 0.01 {
             self.dash_dir = move_input.normalize();
-            self.dash_timer = 0.18;
-            self.dash_cd = 2.4;
-            self.invuln_timer = self.invuln_timer.max(0.24);
+            self.dash_timer = 0.20;
+            self.dash_cd = 2.2;
+            self.invuln_timer = self.invuln_timer.max(0.26);
+            self.player_squash = 1.32;
             self.vfx.push(VfxEffect { pos: self.player_pos, y_height: 0.3, vfx_idx: 4, scale: 1.4, timer: 0.0, duration: 0.28, flat_ground: false });
         }
-        let spd = self.move_speed * (1.0 + self.passives[5] as f32 * 0.08) * if self.is_awakened_active() { 1.20 } else { 1.0 };
+        let spd = self.move_speed * (1.0 + self.passives[5] as f32 * 0.08) * if self.is_awakened_active() { 1.22 } else { 1.0 };
         if self.dash_timer > 0.0 {
             self.dash_timer -= dt;
-            self.player_pos += self.dash_dir * (spd * 2.8) * dt;
+            self.player_pos += self.dash_dir * (spd * 2.9) * dt;
+            if self.afterimages.len() < 24 {
+                self.afterimages.push(Afterimage {
+                    pos: self.player_pos, y_height: self.player_y, frame: self.player_anim as usize,
+                    facing_left: self.player_facing_left, awakened: self.is_awakened_active(),
+                    timer: 0.24, max_time: 0.24,
+                });
+            }
         } else if move_input.length_squared() > 0.01 {
             let dir = move_input.normalize();
             self.player_pos += dir * spd * dt;
             self.aim_dir = dir;
             if dir.x.abs() > 0.1 { self.player_facing_left = dir.x < 0.0; }
-            self.player_anim += dt * 9.0;
+            self.player_anim += dt * 13.5;
+            if self.particles.len() < 420 && rand::gen_range(0, 4) == 0 {
+                self.particles.push(Particle3D {
+                    pos: vec3(self.player_pos.x + rand::gen_range(-10.0, 10.0), 4.0, self.player_pos.y + rand::gen_range(-6.0, 6.0)),
+                    vel: vec3(rand::gen_range(-20.0, 20.0), rand::gen_range(18.0, 45.0), rand::gen_range(-20.0, 20.0)),
+                    size: 5.5, color: Color::new(0.62, 0.58, 0.68, 0.55), life: 0.35, max_life: 0.35, gravity: 90.0,
+                });
+            }
+        } else {
+            self.player_anim += dt * 3.0;
+        }
+        if self.is_awakened_active() && self.particles.len() < 420 && rand::gen_range(0, 2) == 0 {
+            self.particles.push(Particle3D {
+                pos: vec3(self.player_pos.x + rand::gen_range(-26.0, 26.0), 12.0, self.player_pos.y + rand::gen_range(-20.0, 20.0)),
+                vel: vec3(rand::gen_range(-15.0, 15.0), rand::gen_range(65.0, 130.0), rand::gen_range(-15.0, 15.0)),
+                size: 6.0, color: Color::new(1.0, 0.45, 0.12, 0.85), life: 0.55, max_life: 0.55, gravity: -20.0,
+            });
         }
         self.player_pos.x = self.player_pos.x.clamp(-ARENA_HALF + 80.0, ARENA_HALF - 80.0);
         self.player_pos.y = self.player_pos.y.clamp(-ARENA_HALF + 80.0, ARENA_HALF - 80.0);
-        self.cam_pos = self.cam_pos.lerp(self.player_pos, (dt * 7.5).min(1.0));
+        let cam_target = self.player_pos + self.aim_dir * 38.0;
+        self.cam_pos = self.cam_pos.lerp(cam_target, (dt * 6.5).min(1.0));
 
         // Interactive Props (Blood Shrines & Cursed Chests)
         for i in 0..self.props.len() {
@@ -620,11 +674,20 @@ impl RunState {
         self.update_telegraphs(dt);
         // Pickups & EXP
         self.update_pickups(dt, audio, sfx_vol);
-        // VFX & Floating numbers
+        // VFX, Particles, Afterimages & Floating numbers
         for v in &mut self.vfx { v.timer += dt; }
         self.vfx.retain(|v| v.timer < v.duration);
-        for d in &mut self.dmg_nums { d.timer -= dt; d.y_height += 36.0 * dt; }
+        for d in &mut self.dmg_nums { d.timer -= dt; d.y_height += 38.0 * dt; }
         self.dmg_nums.retain(|d| d.timer > 0.0);
+        for pt in &mut self.particles {
+            pt.life -= dt;
+            pt.pos += pt.vel * dt;
+            pt.vel.y -= pt.gravity * dt;
+            if pt.pos.y < 2.0 { pt.pos.y = 2.0; pt.vel.y *= -0.3; }
+        }
+        self.particles.retain(|pt| pt.life > 0.0);
+        for af in &mut self.afterimages { af.timer -= dt; }
+        self.afterimages.retain(|af| af.timer > 0.0);
     }
 
     fn update_spawning(&mut self, dt: f32, audio: &mut GameAudio, sfx_vol: f32) {

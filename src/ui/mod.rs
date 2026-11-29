@@ -15,8 +15,14 @@ pub const BORDER_GOLD: Color = Color::new(0.90, 0.70, 0.24, 1.0);
 pub const TEXT_MUTED: Color = Color::new(0.72, 0.70, 0.78, 1.0);
 
 pub fn draw_panel(x: f32, y: f32, w: f32, h: f32, border: Color) {
+    draw_rectangle(x + 4.0, y + 4.0, w, h, Color::new(0.0, 0.0, 0.0, 0.45));
     draw_rectangle(x, y, w, h, BG_PANEL);
     draw_rectangle_lines(x, y, w, h, 2.0, border);
+    draw_rectangle_lines(x + 3.0, y + 3.0, w - 6.0, h - 6.0, 1.0, Color::new(border.r, border.g, border.b, 0.35));
+    // Ornate gothic corner accents
+    for &(cx, cy) in &[(x, y), (x + w, y), (x, y + h), (x + w, y + h)] {
+        draw_circle(cx, cy, 3.0, border);
+    }
 }
 
 pub fn ui_button(x: f32, y: f32, w: f32, h: f32, label: &str, active: bool) -> bool {
