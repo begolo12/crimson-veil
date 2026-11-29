@@ -2,7 +2,7 @@
 name = "crimson-veil"
 version = "1.0.0"
 edition = "2021"
-description = "Crimson Veil - 2.5D Dark Gothic Horde Survival Roguelite"
+description = "Crimson Veil - Dark Grimoire 2D Gothic Horde Survival Roguelite"
 
 [[bin]]
 name = "crimson-veil"

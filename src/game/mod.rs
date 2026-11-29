@@ -122,6 +122,45 @@ pub struct Particle3D {
 }
 
 #[derive(Debug, Clone)]
+pub struct SlashArc2D {
+    pub pos: Vec2,
+    pub angle: f32,
+    pub arc_span: f32,
+    pub radius: f32,
+    pub color: Color,
+    pub timer: f32,
+    pub duration: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Shockwave2D {
+    pub pos: Vec2,
+    pub max_radius: f32,
+    pub color: Color,
+    pub timer: f32,
+    pub duration: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct LightningBolt2D {
+    pub from: Vec2,
+    pub to: Vec2,
+    pub color: Color,
+    pub timer: f32,
+    pub duration: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Decal2D {
+    pub pos: Vec2,
+    pub radius: f32,
+    pub color: Color,
+    pub seed: f32,
+    pub life: f32,
+    pub max_life: f32,
+}
+
+#[derive(Debug, Clone)]
 pub struct Afterimage {
     pub pos: Vec2,
     pub y_height: f32,
@@ -216,7 +255,13 @@ pub struct RunState {
     pub dmg_nums: Vec<DamageNumber>,
     pub particles: Vec<Particle3D>,
     pub afterimages: Vec<Afterimage>,
+    pub slashes: Vec<SlashArc2D>,
+    pub shockwaves: Vec<Shockwave2D>,
+    pub lightnings: Vec<LightningBolt2D>,
+    pub decals: Vec<Decal2D>,
     pub player_squash: f32,
+    pub player_anim_speed: f32,
+    pub attack_swing: f32,
 
     // Spawning & Events
     pub spawn_timer: f32,
@@ -372,7 +417,13 @@ impl RunState {
             dmg_nums: Vec::with_capacity(80),
             particles: Vec::with_capacity(400),
             afterimages: Vec::with_capacity(24),
+            slashes: Vec::with_capacity(48),
+            shockwaves: Vec::with_capacity(32),
+            lightnings: Vec::with_capacity(32),
+            decals: Vec::with_capacity(140),
             player_squash: 1.0,
+            player_anim_speed: 0.0,
+            attack_swing: 0.0,
             spawn_timer: 0.4, elite_timer: 35.0, next_boss_time: boss_time,
             boss_spawned_campaign: false, endless_boss_idx: realm * 3,
             swarm_event_timer: 55.0, blood_moon_timer: 0.0,
@@ -430,7 +481,8 @@ impl RunState {
         self.invuln_timer = self.invuln_timer.max(1.2);
         self.banner_text = format!("AWAKENING: {}!", HEROES[self.hero_id].awakened_title);
         self.banner_timer = 2.6;
-        audio.play_sfx(&audio.sfx_awaken, sfx_vol);
+        audio.play_awaken(sfx_vol);
+        self.shockwaves.push(Shockwave2D { pos: self.player_pos, max_radius: 340.0, color: GOLD, timer: 0.0, duration: 0.55 });
         // Spawn Blender Awakening Burst VFX + shockwave knockback
         self.vfx.push(VfxEffect {
             pos: self.player_pos, y_height: 0.5, vfx_idx: 14, scale: 3.4, timer: 0.0, duration: 0.75, flat_ground: false,
@@ -550,7 +602,9 @@ impl RunState {
             return;
         }
         let dt = dt_raw.min(0.05);
+        audio.tick(dt);
         self.elapsed += dt;
+        self.attack_swing = (self.attack_swing - dt * 4.5).max(0.0);
         if self.banner_timer > 0.0 { self.banner_timer -= dt; }
         if self.blood_moon_timer > 0.0 { self.blood_moon_timer -= dt; }
         if self.invuln_timer > 0.0 { self.invuln_timer -= dt; }
@@ -604,6 +658,8 @@ impl RunState {
             self.dash_cd = 2.2;
             self.invuln_timer = self.invuln_timer.max(0.26);
             self.player_squash = 1.32;
+            audio.play_dash(sfx_vol);
+            self.shockwaves.push(Shockwave2D { pos: self.player_pos, max_radius: 68.0, color: SKYBLUE, timer: 0.0, duration: 0.25 });
             self.vfx.push(VfxEffect { pos: self.player_pos, y_height: 0.3, vfx_idx: 4, scale: 1.4, timer: 0.0, duration: 0.28, flat_ground: false });
         }
         let spd = self.move_speed * (1.0 + self.passives[5] as f32 * 0.08) * if self.is_awakened_active() { 1.22 } else { 1.0 };
@@ -623,6 +679,8 @@ impl RunState {
             self.aim_dir = dir;
             if dir.x.abs() > 0.1 { self.player_facing_left = dir.x < 0.0; }
             self.player_anim += dt * 13.5;
+            self.player_anim_speed = 13.5;
+            audio.play_step(sfx_vol);
             if self.particles.len() < 420 && rand::gen_range(0, 4) == 0 {
                 self.particles.push(Particle3D {
                     pos: vec3(self.player_pos.x + rand::gen_range(-10.0, 10.0), 4.0, self.player_pos.y + rand::gen_range(-6.0, 6.0)),
@@ -632,6 +690,7 @@ impl RunState {
             }
         } else {
             self.player_anim += dt * 3.0;
+            self.player_anim_speed = 0.0;
         }
         if self.is_awakened_active() && self.particles.len() < 420 && rand::gen_range(0, 2) == 0 {
             self.particles.push(Particle3D {
@@ -671,12 +730,20 @@ impl RunState {
         // Enemies AI & Skills
         self.update_enemies(dt, audio, sfx_vol);
         // Telegraphs & Hazards
-        self.update_telegraphs(dt);
+        self.update_telegraphs(dt, audio, sfx_vol);
         // Pickups & EXP
         self.update_pickups(dt, audio, sfx_vol);
-        // VFX, Particles, Afterimages & Floating numbers
+        // VFX, Particles, Afterimages, 2D Slashes/Shockwaves/Lightnings/Decals & Floating numbers
         for v in &mut self.vfx { v.timer += dt; }
         self.vfx.retain(|v| v.timer < v.duration);
+        for sl in &mut self.slashes { sl.timer += dt; }
+        self.slashes.retain(|sl| sl.timer < sl.duration);
+        for sw in &mut self.shockwaves { sw.timer += dt; }
+        self.shockwaves.retain(|sw| sw.timer < sw.duration);
+        for lb in &mut self.lightnings { lb.timer += dt; }
+        self.lightnings.retain(|lb| lb.timer < lb.duration);
+        for dec in &mut self.decals { dec.life -= dt; }
+        self.decals.retain(|dec| dec.life > 0.0);
         for d in &mut self.dmg_nums { d.timer -= dt; d.y_height += 38.0 * dt; }
         self.dmg_nums.retain(|d| d.timer > 0.0);
         for pt in &mut self.particles {
@@ -803,7 +870,8 @@ impl RunState {
         self.banner_text = format!("BOSS APPEARS: {} — {}!", bd.name, bd.title);
         self.banner_timer = 4.0;
         self.trauma = (self.trauma + 0.7).min(1.0);
-        audio.play_sfx(&audio.sfx_boss_horn, sfx_vol);
+        audio.play_boss_horn(sfx_vol);
+        self.shockwaves.push(Shockwave2D { pos, max_radius: 260.0, color: RED, timer: 0.0, duration: 0.65 });
     }
 
     fn nearest_enemy_dir(&self, from: Vec2) -> Vec2 {
@@ -845,6 +913,18 @@ impl RunState {
             match wd.kind {
                 WeaponKind::MeleeCleave | WeaponKind::AuraPulse => {
                     let center = if wd.kind == WeaponKind::MeleeCleave { ppos + dir * (area * 0.55) } else { ppos };
+                    self.attack_swing = 1.0;
+                    audio.play_slash(sfx_vol);
+                    if wd.kind == WeaponKind::MeleeCleave {
+                        self.slashes.push(SlashArc2D {
+                            pos: ppos, angle: dir.y.atan2(dir.x), arc_span: 1.9, radius: area * 1.05,
+                            color: col, timer: 0.0, duration: 0.24,
+                        });
+                    } else {
+                        self.shockwaves.push(Shockwave2D {
+                            pos: ppos, max_radius: area, color: col, timer: 0.0, duration: 0.34,
+                        });
+                    }
                     self.vfx.push(VfxEffect {
                         pos: center, y_height: 18.0, vfx_idx: wd.vfx_idx,
                         scale: (area / 62.0).max(1.2), timer: 0.0, duration: 0.36, flat_ground: false,
@@ -852,6 +932,8 @@ impl RunState {
                     self.damage_enemies_in_radius(center, area, dmg, wid, audio, sfx_vol);
                 }
                 WeaponKind::HomingBolt | WeaponKind::PiercingFan | WeaponKind::BoomerangScythe => {
+                    self.attack_swing = 0.72;
+                    audio.play_cast(sfx_vol);
                     let base_ang = dir.y.atan2(dir.x);
                     for i in 0..count {
                         let spread = if count > 1 { (i as f32 - (count - 1) as f32 * 0.5) * 0.16 } else { 0.0 };
@@ -878,12 +960,19 @@ impl RunState {
                     }
                 }
                 WeaponKind::ChainLightning | WeaponKind::MeteorStrike => {
+                    self.attack_swing = 0.85;
+                    audio.play_cast(sfx_vol);
                     for _ in 0..count.min(6) {
                         let target = if !self.enemies.is_empty() {
                             self.enemies[rand::gen_range(0, self.enemies.len())].pos
                         } else {
                             ppos + vec2(rand::gen_range(-220.0, 220.0), rand::gen_range(-220.0, 220.0))
                         };
+                        if wd.kind == WeaponKind::ChainLightning {
+                            self.lightnings.push(LightningBolt2D { from: ppos, to: target, color: col, timer: 0.0, duration: 0.24 });
+                        } else {
+                            self.shockwaves.push(Shockwave2D { pos: target, max_radius: area * 0.9, color: col, timer: 0.0, duration: 0.42 });
+                        }
                         self.vfx.push(VfxEffect {
                             pos: target, y_height: 16.0, vfx_idx: wd.vfx_idx,
                             scale: (area / 58.0).max(1.4), timer: 0.0, duration: 0.45, flat_ground: false,
@@ -926,7 +1015,11 @@ impl RunState {
                         timer: 0.55, crit: is_crit,
                     });
                 }
-                if is_crit { audio.play_sfx(&audio.sfx_crit, sfx_vol * 0.5); }
+                if is_crit {
+                    audio.play_crit(sfx_vol);
+                } else {
+                    audio.play_hit(sfx_vol);
+                }
             }
         }
         // Also damage destructible props & chests
@@ -973,7 +1066,7 @@ impl RunState {
                 if self.projectiles[i].pos.distance(ppos) < self.projectiles[i].radius + 18.0 {
                     let dmg = self.projectiles[i].damage;
                     self.projectiles.swap_remove(i);
-                    self.damage_player(dmg, "Dark Projectile");
+                    self.damage_player(dmg, "Dark Projectile", audio, sfx_vol);
                     continue;
                 }
             } else {
@@ -1159,7 +1252,7 @@ impl RunState {
                     MONSTERS[self.enemies[idx].kind_id].name
                 };
                 let edmg = self.enemies[idx].damage;
-                self.damage_player(edmg, cname);
+                self.damage_player(edmg, cname, audio, sfx_vol);
             }
         }
 
@@ -1180,7 +1273,8 @@ impl RunState {
                 self.earned.gold += (250.0 * self.currency_mult) as u64;
                 self.hit_stop = 0.12;
                 self.trauma = (self.trauma + 0.9).min(1.0);
-                audio.play_sfx(&audio.sfx_levelup, sfx_vol);
+                audio.play_levelup(sfx_vol);
+                self.shockwaves.push(Shockwave2D { pos: e.pos, max_radius: 280.0, color: GOLD, timer: 0.0, duration: 0.65 });
                 match self.mode {
                     RunMode::Campaign { chapter, .. } => {
                         let ch = &CHAPTERS[chapter.min(14)];
@@ -1198,6 +1292,14 @@ impl RunState {
                     }
                 }
             } else {
+                audio.play_kill(sfx_vol);
+                if self.decals.len() < 140 {
+                    self.decals.push(Decal2D {
+                        pos: e.pos, radius: 11.0 * e.scale,
+                        color: Color::new(0.42, 0.05, 0.09, 0.85),
+                        seed: rand::gen_range(0.0, 6.28), life: 9.0, max_life: 9.0,
+                    });
+                }
                 self.monster_kills_map[e.kind_id] += 1;
                 let md = &MONSTERS[e.kind_id];
                 let bm = if self.blood_moon_timer > 0.0 { 2.0 } else { 1.0 };
@@ -1221,16 +1323,17 @@ impl RunState {
         }
     }
 
-    fn update_telegraphs(&mut self, dt: f32) {
+    fn update_telegraphs(&mut self, dt: f32, audio: &mut GameAudio, sfx_vol: f32) {
         let ppos = self.player_pos;
         let mut i = 0;
         while i < self.telegraphs.len() {
             self.telegraphs[i].timer -= dt;
             if self.telegraphs[i].timer <= 0.0 {
                 let tz = self.telegraphs.swap_remove(i);
+                self.shockwaves.push(Shockwave2D { pos: tz.pos, max_radius: tz.radius, color: tz.color, timer: 0.0, duration: 0.35 });
                 self.vfx.push(VfxEffect { pos: tz.pos, y_height: 12.0, vfx_idx: 11, scale: tz.radius / 55.0, timer: 0.0, duration: 0.35, flat_ground: false });
                 if tz.pos.distance(ppos) < tz.radius {
-                    self.damage_player(tz.damage, "Boss / Hazard Blast");
+                    self.damage_player(tz.damage, "Boss / Hazard Blast", audio, sfx_vol);
                 }
                 continue;
             }
@@ -1266,7 +1369,7 @@ impl RunState {
                             self.level += 1;
                             self.exp_next = 25.0 + (self.level as f32).powf(1.42) * 14.0;
                             self.pending_level_ups += 1;
-                            audio.play_sfx(&audio.sfx_levelup, sfx_vol);
+                            audio.play_levelup(sfx_vol);
                             self.roll_level_choices();
                         }
                     }
@@ -1284,11 +1387,12 @@ impl RunState {
         }
     }
 
-    pub fn damage_player(&mut self, raw: f32, source: &str) {
+    pub fn damage_player(&mut self, raw: f32, source: &str, audio: &mut GameAudio, sfx_vol: f32) {
         if self.invuln_timer > 0.0 || self.run_over { return; }
         let dmg = (raw - self.armor * 0.65).max(2.0);
         self.invuln_timer = 0.42;
         self.trauma = (self.trauma + 0.38).min(1.0);
+        audio.play_hurt(sfx_vol);
         if self.shield > 0.0 {
             let absorb = self.shield.min(dmg);
             self.shield -= absorb;

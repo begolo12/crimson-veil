@@ -1,4 +1,3 @@
-use crate::assets::GameAssets;
 use crate::data::characters::{awakening_upgrade_cost, HEROES};
 use crate::data::enemies::{BOSSES, MONSTERS};
 use crate::data::meta::{bounty_completed, BOUNTIES, RELICS};
@@ -6,6 +5,7 @@ use crate::data::skill_tree::{can_upgrade_node, node_cost, total_refund, SKILL_N
 use crate::data::stages::{ENDLESS_BOONS, REALMS};
 use crate::data::weapons::{PASSIVES, WEAPONS};
 use crate::game::{RunState, UpgradeChoice, ARENA_HALF};
+use crate::render2d::{draw_boss_2d, draw_hero_2d, draw_monster_2d, world_to_screen};
 use crate::save::{Currencies, SaveProfile};
 use macroquad::prelude::*;
 
@@ -45,7 +45,7 @@ pub fn ui_button(x: f32, y: f32, w: f32, h: f32, label: &str, active: bool) -> b
 pub fn draw_currency_bar(c: Currencies) {
     let sw = screen_width();
     draw_panel(16.0, 12.0, sw - 32.0, 40.0, BORDER_CRIMSON);
-    draw_text("CRIMSON VEIL 2.5D", 30.0, 38.0, 22.0, BORDER_GOLD);
+    draw_text("CRIMSON VEIL — DARK GRIMOIRE 2D", 30.0, 38.0, 22.0, BORDER_GOLD);
     let txt = format!(
         "Gold: {}   |   Soul Shards: {}   |   Crimson Cores: {}   |   Astral Essence: {}",
         c.gold, c.soul_shards, c.crimson_cores, c.astral_essence
@@ -63,14 +63,14 @@ pub fn fmt_cost(c: Currencies) -> String {
     if parts.is_empty() { "FREE".into() } else { parts.join(" ") }
 }
 
-pub fn draw_hud(run: &RunState, cam: &Camera3D, assets: &GameAssets, show_dmg: bool) {
+pub fn draw_hud(run: &RunState, cam: &Camera2D, show_dmg: bool) {
     let sw = screen_width();
     let sh = screen_height();
 
     // Screen-space projected damage numbers
     if show_dmg {
         for d in &run.dmg_nums {
-            let sp = crate::render25d::project_to_screen(cam, vec3(d.pos.x, d.y_height, d.pos.y));
+            let sp = world_to_screen(cam, vec2(d.pos.x, d.pos.y - d.y_height * 0.55));
             if sp.x >= 0.0 && sp.x <= sw && sp.y >= 0.0 && sp.y <= sh {
                 let sz = if d.crit { 24.0 } else { 17.0 };
                 draw_text(&d.text, sp.x - 10.0, sp.y, sz, d.color);
@@ -78,10 +78,11 @@ pub fn draw_hud(run: &RunState, cam: &Camera3D, assets: &GameAssets, show_dmg: b
         }
     }
 
-    // Top-left Hero Portrait + HP / Shield / Awakening Bars
+    // Top-left Live Animated 2D Hero Portrait + HP / Shield / Awakening Bars
     draw_panel(14.0, 14.0, 340.0, 118.0, if run.is_awakened_active() { BORDER_GOLD } else { BORDER_CRIMSON });
-    let prect = assets.portrait_rect(run.hero_id, run.is_awakened_active());
-    draw_texture_ex(&assets.portraits, 22.0, 22.0, WHITE, DrawTextureParams { dest_size: Some(vec2(98.0, 98.0)), source: Some(prect), ..Default::default() });
+    draw_rectangle(22.0, 22.0, 98.0, 98.0, Color::new(0.05, 0.04, 0.08, 1.0));
+    draw_rectangle_lines(22.0, 22.0, 98.0, 98.0, 1.5, BORDER_CRIMSON);
+    draw_hero_2d(vec2(71.0, 102.0), run.hero_id, run.is_awakened_active(), run.elapsed, run.elapsed * 2.5, false, false, vec2(1.0, 0.0), 1.0, 0.0, false, 1.18);
     let hdef = &HEROES[run.hero_id];
     draw_text(&format!("{} (Lv {})", if run.is_awakened_active() { hdef.awakened_title } else { hdef.name }, run.level), 130.0, 40.0, 19.0, WHITE);
 
@@ -259,7 +260,7 @@ pub fn draw_endless_boon_modal(run: &mut RunState) {
     }
 }
 
-pub fn draw_sanctuary(prof: &mut SaveProfile, assets: &GameAssets, back_clicked: &mut bool) {
+pub fn draw_sanctuary(prof: &mut SaveProfile, back_clicked: &mut bool) {
     let sw = screen_width();
     let sh = screen_height();
     draw_currency_bar(prof.currencies);
@@ -291,14 +292,15 @@ pub fn draw_sanctuary(prof: &mut SaveProfile, assets: &GameAssets, back_clicked:
     let rw = sw - rx - 26.0;
     draw_panel(rx, 102.0, rw, sh - 170.0, BORDER_GOLD);
 
-    // Draw Normal & Awakened Blender Portraits side-by-side!
-    let r_norm = assets.portrait_rect(hid, false);
-    let r_awk = assets.portrait_rect(hid, true);
-    draw_texture_ex(&assets.portraits, rx + 24.0, 124.0, WHITE, DrawTextureParams { dest_size: Some(vec2(140.0, 140.0)), source: Some(r_norm), ..Default::default() });
+    // Draw Live Animated 2D Normal & Awakened Puppets side-by-side!
+    let t = get_time() as f32;
+    draw_rectangle(rx + 24.0, 124.0, 140.0, 140.0, Color::new(0.05, 0.04, 0.08, 1.0));
+    draw_hero_2d(vec2(rx + 94.0, 240.0), hid, false, t, t * 2.4, false, false, vec2(1.0, 0.0), 1.0, 0.0, false, 1.55);
     draw_rectangle_lines(rx + 24.0, 124.0, 140.0, 140.0, 2.0, BORDER_CRIMSON);
     draw_text("NORMAL", rx + 56.0, 282.0, 16.0, TEXT_MUTED);
 
-    draw_texture_ex(&assets.portraits, rx + 186.0, 124.0, WHITE, DrawTextureParams { dest_size: Some(vec2(140.0, 140.0)), source: Some(r_awk), ..Default::default() });
+    draw_rectangle(rx + 186.0, 124.0, 140.0, 140.0, Color::new(0.06, 0.04, 0.09, 1.0));
+    draw_hero_2d(vec2(rx + 256.0, 240.0), hid, true, t, t * 3.0, false, false, vec2(1.0, 0.0), 1.0, 0.0, false, 1.55);
     draw_rectangle_lines(rx + 186.0, 124.0, 140.0, 140.0, 2.5, BORDER_GOLD);
     draw_text("AWAKENED", rx + 210.0, 282.0, 16.0, GOLD);
 
@@ -434,11 +436,12 @@ pub fn draw_skill_tree(prof: &mut SaveProfile, hovered_node: &mut Option<usize>,
     }
 }
 
-pub fn draw_bestiary(prof: &SaveProfile, assets: &GameAssets, page: &mut usize, show_bosses: &mut bool, back_clicked: &mut bool) {
+pub fn draw_bestiary(prof: &SaveProfile, page: &mut usize, show_bosses: &mut bool, back_clicked: &mut bool) {
     let sw = screen_width();
     let sh = screen_height();
+    let t = get_time() as f32;
     draw_currency_bar(prof.currencies);
-    draw_text("BESTIARY & CODEX — 50 UNIQUE MONSTERS & 15 STAGE BOSSES (100% BLENDER 3D)", 30.0, 82.0, 20.0, GOLD);
+    draw_text("BESTIARY & CODEX — 50 UNIQUE MONSTERS & 15 STAGE BOSSES (LIVE 2D GRIMOIRE)", 30.0, 82.0, 20.0, GOLD);
 
     if ui_button(30.0, 96.0, 200.0, 36.0, "50 HORDE MONSTERS", !*show_bosses) { *show_bosses = false; *page = 0; }
     if ui_button(244.0, 96.0, 200.0, 36.0, "15 STAGE BOSSES", *show_bosses) { *show_bosses = true; *page = 0; }
@@ -464,15 +467,13 @@ pub fn draw_bestiary(prof: &SaveProfile, assets: &GameAssets, page: &mut usize, 
         draw_panel(x, y, cw, ch, if *show_bosses { BORDER_GOLD } else { BORDER_CRIMSON });
         if *show_bosses {
             let b = &BOSSES[idx];
-            let sr = assets.boss_rect(idx, 0);
-            draw_texture_ex(&assets.bosses, x + 8.0, y + 6.0, WHITE, DrawTextureParams { dest_size: Some(vec2(80.0, 80.0)), source: Some(sr), ..Default::default() });
+            draw_boss_2d(vec2(x + 48.0, y + 74.0), idx, t, t * 2.5, false, false, false, 0.52);
             draw_text(&format!("#{} {} — {}", idx + 1, b.name, b.title), x + 98.0, y + 28.0, 19.0, GOLD);
             draw_text(&format!("Realm: {} | HP: {} | Slain: {}", REALMS[b.realm].name, b.base_hp as i32, prof.boss_kills[idx]), x + 98.0, y + 54.0, 15.0, WHITE);
             draw_text(&format!("Rewards: {} Cores, {} Astral", b.reward_cores, b.reward_astral), x + 98.0, y + 76.0, 14.0, SKYBLUE);
         } else {
             let m = &MONSTERS[idx];
-            let sr = assets.enemy_rect(idx, 0);
-            draw_texture_ex(&assets.enemies, x + 8.0, y + 6.0, WHITE, DrawTextureParams { dest_size: Some(vec2(80.0, 80.0)), source: Some(sr), ..Default::default() });
+            draw_monster_2d(vec2(x + 48.0, y + 66.0), idx, t, t * 4.0, false, false, false, 1.15);
             draw_text(&format!("#{} {} ({})", idx + 1, m.name, REALMS[m.realm].name), x + 98.0, y + 28.0, 18.0, WHITE);
             draw_text(&format!("Skill: {}", m.skill.label()), x + 98.0, y + 54.0, 15.0, GOLD);
             draw_text(&format!("HP: {} | SPD: {} | Slain: {}", m.hp as i32, m.speed as i32, prof.monster_kills[idx]), x + 98.0, y + 76.0, 14.0, TEXT_MUTED);

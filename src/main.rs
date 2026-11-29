@@ -1,21 +1,19 @@
 #![cfg_attr(all(target_os = "windows", not(debug_assertions), not(test)), windows_subsystem = "windows")]
 
-mod assets;
 mod audio;
 mod data;
 mod game;
-mod render25d;
+mod render2d;
 mod save;
 mod ui;
 
-use assets::GameAssets;
 use audio::GameAudio;
 use data::characters::HEROES;
 use data::stages::{CHAPTERS, REALMS};
 use data::weapons::WEAPONS;
 use game::{RunMode, RunState};
 use macroquad::prelude::*;
-use render25d::Renderer25D;
+use render2d::{draw_hero_2d, draw_title_backdrop_2d, Renderer2D};
 use save::SaveProfile;
 use ui::{draw_bestiary, draw_currency_bar, draw_endless_boon_modal, draw_hud, draw_level_up_modal, draw_panel, draw_relics_bounties, draw_sanctuary, draw_skill_tree, ui_button, BORDER_CRIMSON, BORDER_GOLD, TEXT_MUTED};
 
@@ -37,7 +35,7 @@ enum AppScreen {
 
 fn window_conf() -> Conf {
     Conf {
-        window_title: "Crimson Veil 2.5D — Dark Gothic Horde Survival".to_owned(),
+        window_title: "Crimson Veil — Dark Grimoire 2D Horde Survival".to_owned(),
         window_width: 1280,
         window_height: 720,
         window_resizable: true,
@@ -53,8 +51,7 @@ async fn main() {
     #[cfg(target_arch = "wasm32")]
     let smoke_test = false;
 
-    let assets = GameAssets::load_embedded();
-    let renderer = Renderer25D::new();
+    let renderer = Renderer2D::new();
     let mut audio = GameAudio::init().await;
     let mut profile = SaveProfile::load_or_default();
 
@@ -66,14 +63,14 @@ async fn main() {
         for tick in 0..120 {
             let dir = vec2((tick as f32 * 0.1).cos(), (tick as f32 * 0.1).sin());
             run.step(1.0 / 60.0, dir, tick == 20, tick == 40, false, &mut audio, 0.0);
-            let cam = renderer.draw_world(&run, &assets, 0.5);
-            draw_hud(&run, &cam, &assets, true);
+            let cam = renderer.draw_world(&run, 0.5);
+            draw_hud(&run, &cam, true);
             if run.pending_level_ups > 0 { run.apply_upgrade(0); }
             next_frame().await;
         }
         assert!(run.player_pos.is_finite());
         assert!(run.hp.is_finite());
-        println!("SMOKE_TEST_PASSED: 120 2.5D frames, kills={}, enemies={}, vfx={}", run.kills, run.enemies.len(), run.vfx.len());
+        println!("SMOKE_TEST_PASSED: 120 2D frames, kills={}, enemies={}, slashes={}", run.kills, run.enemies.len(), run.slashes.len());
         return;
     }
 
@@ -98,33 +95,37 @@ async fn main() {
         match screen {
             AppScreen::Title => {
                 audio.set_bgm(1, profile.settings.bgm_vol);
-                draw_texture_ex(&assets.title_bg, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), ..Default::default() });
-                draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.01, 0.04, 0.45));
+                let t = get_time() as f32;
+                let hp_sel = &profile.heroes[profile.selected_hero];
+                draw_title_backdrop_2d(t, profile.selected_hero, hp_sel.awakening_tier > 0);
                 let title = "CRIMSON VEIL";
                 let tw = measure_text(title, None, 64, 1.0).width;
-                draw_text(title, (sw - tw) * 0.5, sh * 0.28, 64.0, GOLD);
-                let sub = "2.5D Dark Gothic Horde Survival  •  5 Races  •  10 Heroes  •  50 Monsters  •  15 Bosses";
+                draw_text(title, (sw - tw) * 0.5, sh * 0.25, 64.0, GOLD);
+                let sub = "Dark Grimoire 2D Horde Survival  •  5 Races  •  10 Heroes  •  50 Monsters  •  15 Bosses";
                 let sw2 = measure_text(sub, None, 20, 1.0).width;
-                draw_text(sub, (sw - sw2) * 0.5, sh * 0.35, 20.0, WHITE);
-                if ui_button(sw * 0.5 - 150.0, sh * 0.62, 300.0, 56.0, "ENTER THE VEIL", true) || is_key_pressed(KeyCode::Enter) {
-                    audio.play_sfx(&audio.sfx_click, profile.settings.sfx_vol);
+                draw_text(sub, (sw - sw2) * 0.5, sh * 0.32, 20.0, WHITE);
+                if ui_button(sw * 0.5 - 150.0, sh * 0.56, 300.0, 56.0, "ENTER THE VEIL", true) || is_key_pressed(KeyCode::Enter) {
+                    audio.play_click(profile.settings.sfx_vol);
                     screen = AppScreen::Hub;
                 }
-                if ui_button(sw * 0.5 - 110.0, sh * 0.72, 220.0, 42.0, "EXIT", false) {
+                if ui_button(sw * 0.5 - 110.0, sh * 0.66, 220.0, 42.0, "EXIT", false) {
                     break;
                 }
             }
 
             AppScreen::Hub => {
                 audio.set_bgm(1, profile.settings.bgm_vol);
-                draw_texture_ex(&assets.title_bg, 0.0, 0.0, Color::new(0.45, 0.40, 0.50, 1.0), DrawTextureParams { dest_size: Some(vec2(sw, sh)), ..Default::default() });
-                draw_currency_bar(profile.currencies);
-
+                let t = get_time() as f32;
                 let h = &HEROES[profile.selected_hero];
                 let hp = &profile.heroes[profile.selected_hero];
+                draw_title_backdrop_2d(t, h.id, hp.awakening_tier > 0);
+                draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.03, 0.02, 0.06, 0.52));
+                draw_currency_bar(profile.currencies);
+
                 draw_panel(30.0, 80.0, 360.0, 200.0, BORDER_GOLD);
-                let pr = assets.portrait_rect(h.id, hp.awakening_tier > 0);
-                draw_texture_ex(&assets.portraits, 46.0, 102.0, WHITE, DrawTextureParams { dest_size: Some(vec2(120.0, 120.0)), source: Some(pr), ..Default::default() });
+                draw_rectangle(46.0, 102.0, 120.0, 120.0, Color::new(0.05, 0.04, 0.08, 1.0));
+                draw_hero_2d(vec2(106.0, 202.0), h.id, hp.awakening_tier > 0, t, t * 2.5, false, false, vec2(1.0, 0.0), 1.0, 0.0, false, 1.38);
+                draw_rectangle_lines(46.0, 102.0, 120.0, 120.0, 1.5, BORDER_CRIMSON);
                 draw_text(h.name, 182.0, 130.0, 26.0, WHITE);
                 draw_text(h.job_title, 182.0, 156.0, 17.0, GOLD);
                 draw_text(h.race.name(), 182.0, 180.0, 16.0, TEXT_MUTED);
@@ -191,7 +192,7 @@ async fn main() {
             AppScreen::Sanctuary => {
                 clear_background(Color::new(0.05, 0.04, 0.08, 1.0));
                 let mut back = false;
-                draw_sanctuary(&mut profile, &assets, &mut back);
+                draw_sanctuary(&mut profile, &mut back);
                 if back { screen = AppScreen::Hub; }
             }
 
@@ -212,7 +213,7 @@ async fn main() {
             AppScreen::Bestiary => {
                 clear_background(Color::new(0.05, 0.04, 0.08, 1.0));
                 let mut back = false;
-                draw_bestiary(&profile, &assets, &mut bestiary_page, &mut bestiary_bosses, &mut back);
+                draw_bestiary(&profile, &mut bestiary_page, &mut bestiary_bosses, &mut back);
                 if back { screen = AppScreen::Hub; }
             }
 
@@ -267,8 +268,8 @@ async fn main() {
                         r.step(get_frame_time(), mv, dash, awk, profile.settings.auto_awaken, &mut audio, profile.settings.sfx_vol);
                     }
 
-                    let cam = renderer.draw_world(r, &assets, profile.settings.shake_strength);
-                    draw_hud(r, &cam, &assets, profile.settings.show_damage_numbers);
+                    let cam = renderer.draw_world(r, profile.settings.shake_strength);
+                    draw_hud(r, &cam, profile.settings.show_damage_numbers);
                     if r.pending_level_ups > 0 {
                         draw_level_up_modal(r);
                     } else if r.pending_boon {
@@ -318,8 +319,8 @@ async fn main() {
 
             AppScreen::Paused => {
                 if let Some(r) = run.as_ref() {
-                    let cam = renderer.draw_world(r, &assets, 0.0);
-                    draw_hud(r, &cam, &assets, false);
+                    let cam = renderer.draw_world(r, 0.0);
+                    draw_hud(r, &cam, false);
                 }
                 draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.65));
                 draw_panel(sw * 0.5 - 180.0, sh * 0.30, 360.0, 240.0, BORDER_GOLD);

@@ -1,0 +1,7 @@
+target
+dist
+blender_assets
+.env*
+*.exe
+*.blend
+*.blend1

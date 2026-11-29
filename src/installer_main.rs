@@ -14,7 +14,7 @@ fn create_shortcut(lnk_path: &Path, target_exe: &Path, work_dir: &Path) -> Resul
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let script = format!(
-        "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.Description = 'Crimson Veil 2.5D - Dark Gothic Horde Survival'; $s.Save()",
+        "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.Description = 'Crimson Veil - Dark Grimoire 2D Horde Survival'; $s.Save()",
         lnk_path.display().to_string().replace('\'', "''"),
         target_exe.display().to_string().replace('\'', "''"),
         work_dir.display().to_string().replace('\'', "''"),
@@ -32,7 +32,7 @@ fn create_shortcut(lnk_path: &Path, target_exe: &Path, work_dir: &Path) -> Resul
 fn register_uninstall(dir: &Path, uninstall_exe: &Path) -> Result<(), String> {
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CrimsonVeil";
     let entries = [
-        ("DisplayName", "Crimson Veil 2.5D"),
+        ("DisplayName", "Crimson Veil (Dark Grimoire 2D)"),
         ("DisplayVersion", "1.0.0"),
         ("Publisher", "Crimson Veil Studio"),
         ("InstallLocation", &dir.display().to_string()),
