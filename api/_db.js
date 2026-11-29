@@ -6,7 +6,7 @@ let _schemaReady = false;
 
 export function getSql() {
   if (!_sql) {
-    const url = process.env.DATABASE_URL;
+    const url = (process.env.DATABASE_URL || "").replace(/^\uFEFF/, "").trim();
     if (!url) throw new Error("DATABASE_URL is not configured");
     _sql = neon(url);
   }
