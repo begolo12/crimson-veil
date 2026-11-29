@@ -257,7 +257,15 @@
       }
 
       load("/crimson-veil.wasm");
-      setTimeout(() => { const l = document.getElementById("loading"); if (l) l.style.display = "none"; }, 900);
+      const stage = document.getElementById("stage");
+      if (stage && typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(() => window.dispatchEvent(new Event("resize"))).observe(stage);
+      }
+      setTimeout(() => {
+        const l = document.getElementById("loading");
+        if (l) l.style.display = "none";
+        window.dispatchEvent(new Event("resize"));
+      }, 900);
     }
     boot();
   </script>

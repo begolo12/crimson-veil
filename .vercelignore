@@ -1,6 +1,9 @@
 target
 dist
 blender_assets
+assets
+audio_assets
+src
 .env*
 *.exe
 *.blend
