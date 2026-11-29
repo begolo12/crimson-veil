@@ -256,7 +256,7 @@
         } catch {}
       }
 
-      load("/crimson-veil.wasm");
+      load("/crimson-veil.wasm?v=5");
       const stage = document.getElementById("stage");
       if (stage && typeof ResizeObserver !== "undefined") {
         new ResizeObserver(() => window.dispatchEvent(new Event("resize"))).observe(stage);
